@@ -12,7 +12,7 @@ sys.path.insert(0, str(project_root))
 
 from app.database import SessionLocal
 from app.models import Product
-from app.parser import save_product_data
+from app.parser import mark_product_error, save_product_data
 from app.parser_factory import ParserFactory
 from datetime import datetime, timezone
 
@@ -46,9 +46,11 @@ def process_product(product_id: int) -> bool:
         scraped_data = parser.get_product_data()
 
         if not scraped_data:
-            product.last_checked_at = datetime.now(timezone.utc)
-            product.last_error = "Failed to parse product data"
-            db.commit()
+            mark_product_error(
+                db=db,
+                product=product,
+                error_message="Failed to parse product data",
+            )
 
             logger.warning(
                 "Failed to parse product_id=%s url=%s",
@@ -63,7 +65,6 @@ def process_product(product_id: int) -> bool:
             db=db,
             product_data=scraped_data,
             user_id=product.user_id,
-            product_id=product.id,
         )
 
         logger.info(
@@ -77,9 +78,12 @@ def process_product(product_id: int) -> bool:
         return True
 
     except Exception as exc:
-        product.last_checked_at = datetime.now(timezone.utc)
-        product.last_error = str(exc)
-        db.commit()
+        if "product" in locals() and product is not None:
+            mark_product_error(
+                db=db,
+                product=product,
+                error_message=f"Error processing product: {exc}",
+            )
 
         logger.exception("Error processing product_id=%s", product_id)
         return False

@@ -264,8 +264,8 @@ async def status(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 if product:
                     message += f"📦 {product.product_name[:50]}\n"
                     message += f"💰 Цена: {product.current_price}\n"
-                    message += f"🔗 ID: {product.id}\n\n"
-                    message += f"🔔 Порог: {alert.threshold_percent}%\n"
+                    message += f"🔗 ID: {product.id}\n"
+                    message += f"🔔 Порог: {alert.threshold_percent}%\n\n"
 
             await update.message.reply_text(message)
 

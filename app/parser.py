@@ -94,28 +94,22 @@ def check_price_changes(
         except Exception as e:
             print(f"❌ Failed to send alert: {e}")
 
+
 def save_product_data(
     db: Session,
     product_data: Dict[str, Any],
     user_id: int,
-    product_id: int | None = None,
 ) -> Product:
+
+
     url = product_data["url"]
     new_price = Decimal(str(product_data["price"]))
+    checked_at = datetime.now(timezone.utc)
 
-    product = None
-
-    if product_id is not None:
-        product = db.query(Product).filter(
-            Product.id == product_id,
-            Product.user_id == user_id,
-        ).first()
-
-    if product is None:
-        product = db.query(Product).filter(
-            Product.product_url == url,
-            Product.user_id == user_id,
-        ).first()
+    product = db.query(Product).filter(
+        Product.product_url == url,
+        Product.user_id == user_id,
+    ).first()
 
     old_price = product.current_price if product else None
 
@@ -126,8 +120,10 @@ def save_product_data(
             product_url=url,
             current_price=new_price,
             currency=product_data.get("currency", "USD"),
-            last_checked_at=datetime.now(timezone.utc),
+            last_checked_at=checked_at,
+            last_success_at=checked_at,
             last_error=None,
+            consecutive_failures=0,
         )
         db.add(product)
         db.flush()
@@ -138,13 +134,16 @@ def save_product_data(
             "currency",
             product.currency or "USD",
         )
-        product.last_checked_at = datetime.utcnow()
+        product.updated_at = checked_at
+        product.last_checked_at = checked_at
+        product.last_success_at = checked_at
         product.last_error = None
-        product.updated_at = datetime.utcnow()
+        product.consecutive_failures = 0
 
     price_history = PriceHistory(
         product_id=product.id,
         price=new_price,
+        scraped_at=checked_at,
     )
     db.add(price_history)
     db.commit()
@@ -160,6 +159,21 @@ def save_product_data(
 
     return product
 
+def mark_product_error(
+    db: Session,
+    product: Product,
+    error_message: str,
+) -> None:
+    """Фиксирует неудачную проверку товара"""
+
+    now = datetime.now(timezone.utc)
+
+    product.last_checked_at = now
+    product.last_error = error_message[:1000]
+    product.consecutive_failures = (product.consecutive_failures or 0) + 1
+    product.updated_at = now
+
+    db.commit()
 
 class PriceParser:
     """Базовый класс для парсинга цен"""
