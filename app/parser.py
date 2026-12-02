@@ -212,7 +212,7 @@ class PriceParser:
         name = self.parse_product_name(html)
         currency = self.parse_currency(html)
 
-        if price is not None and name:
+        if price is not None and price > 0 and name:
             return {
                 "name": name,
                 "price": price,
@@ -296,16 +296,49 @@ class GenericPriceParser(PriceParser):
 
         return None, None
 
-    def parse_price(self, html: str) -> Optional[float]:
+    def parse_price(self, html: str) -> Optional[Decimal]:
         soup = BeautifulSoup(html, "html.parser")
 
-        price, _ = self._parse_json_ld(soup)
-        if price:
-            return price
+        for script in soup.find_all(
+                "script",
+                type="application/ld+json",
+        ):
+            try:
+                data = json.loads(script.string or "")
+            except (TypeError, ValueError):
+                continue
 
-        price, _ = self._parse_microdata(soup)
-        if price:
-            return price
+            candidates = data if isinstance(data, list) else [data]
+
+            for item in candidates:
+                if not isinstance(item, dict):
+                    continue
+
+                offers = item.get("offers")
+
+                if isinstance(offers, list):
+                    offers = offers[0] if offers else None
+
+                if not isinstance(offers, dict):
+                    continue
+
+                price = self._clean_price(str(offers.get("price", "")))
+
+                if price:
+                    return price
+
+        itemprop_element = soup.select_one('[itemprop="price"]')
+
+        if itemprop_element:
+            raw_price = (
+                itemprop_element.get("content")
+                or itemprop_element.get_text(strip=True)
+            )
+
+            price = self._clean_price(raw_price)
+
+            if price:
+                return price
 
         priority_selectors = [
             ".price-current",
@@ -319,8 +352,10 @@ class GenericPriceParser(PriceParser):
 
         for selector in priority_selectors:
             element = soup.select_one(selector)
+
             if element:
                 price = self._clean_price(element.get_text(strip=True))
+
                 if price:
                     return price
 
@@ -335,18 +370,22 @@ class GenericPriceParser(PriceParser):
 
         for selector in price_selectors:
             element = soup.select_one(selector)
+
             if element:
                 price = self._clean_price(element.get_text(strip=True))
+
                 if price:
                     return price
 
-        matches = re.findall(
-            r"(\d+[.,]\d{2})\s*(?:BYN|RUB|USD|EUR|₽|\$|€)?",
-            html,
+        price_pattern = re.compile(
+            r"(\d[\d\s.,]{0,20}\d)\s*(?:BYN|руб|бел\.\s*руб|RUB|USD|EUR|₽|\$|€)",
+            re.IGNORECASE,
         )
 
-        if matches:
-            return self._clean_price(matches[0])
+        match = price_pattern.search(soup.get_text(" ", strip=True))
+
+        if match:
+            return self._clean_price(match.group(1))
 
         return None
 
@@ -366,40 +405,47 @@ class GenericPriceParser(PriceParser):
 
         return "Unknown Product"
 
-    def _clean_price(self, price_text: str) -> Optional[float]:
-        """Очищает строку цены и конвертирует в float"""
+    def _clean_price(self, price_text: str) -> Optional[Decimal]:
+        """Преобразует текст цены в Decimal"""
+
         if not price_text:
             return None
 
-        # Находим все числа в строке
-        import re
+        if re.search(r"[A-Za-zА-Яа-яЁё]\d|\d[A-Za-zА-Яа-яЁё]", price_text):
+            return None
 
-        # Паттерн для поиска цен: 2.54, 2,54, $2.54, 2.54 BYN и т.д.
-        price_pattern = r'(\d+[.,]\d{2})'
-        matches = re.findall(price_pattern, price_text)
+        cleaned = re.sub(r"[^\d.,\s-]", "", price_text).strip()
 
-        if matches:
-            # Берём первое найденное число
-            price_str = matches[0]
-            # Заменяем запятую на точку
-            price_str = price_str.replace(',', '.')
+        if not cleaned:
+            return None
 
-            try:
-                return float(price_str)
-            except ValueError:
-                return None
+        negative = cleaned.startswith("-")
+        cleaned = cleaned.lstrip("-")
+        cleaned = re.sub(r"\s+", "", cleaned)
 
-        # Если не нашли десятичное число, ищем целые
-        price_pattern = r'(\d+)'
-        matches = re.findall(price_pattern, price_text)
+        if not re.fullmatch(r"\d+(?:[.,]\d+)*", cleaned):
+            return None
 
-        if matches:
-            try:
-                return float(matches[0])
-            except ValueError:
-                return None
+        last_comma = cleaned.rfind(",")
+        last_dot = cleaned.rfind(".")
 
-        return None
+        if last_comma > last_dot:
+            cleaned = cleaned.replace(".", "").replace(",", ".")
+        else:
+            cleaned = cleaned.replace(",", "")
+
+        try:
+            price = Decimal(cleaned)
+        except Exception:
+            return None
+
+        if negative:
+            price = -price
+
+        if price <= 0 or price > Decimal("100000000"):
+            return None
+
+        return price
 
     def parse_currency(self, html: str) -> str:
         soup = BeautifulSoup(html, "html.parser")
@@ -482,3 +528,83 @@ class AVSPriceParser(GenericPriceParser):
             return 'BYN'
 
         return 'USD'
+
+import json
+
+
+class TwentyOneVekPriceParser(GenericPriceParser):
+    """Парсер для 21vek.by"""
+
+    def parse_price(self, html: str) -> Optional[Decimal]:
+        soup = BeautifulSoup(html, "html.parser")
+
+        price = self._parse_json_ld_price(soup)
+
+        if price:
+            return price
+
+        price = self._parse_main_price(soup)
+
+        if price:
+            return price
+
+        return super().parse_price(html)
+
+    def _parse_json_ld_price(self, soup: BeautifulSoup) -> Optional[Decimal]:
+        for script in soup.find_all(
+            "script",
+            type="application/ld+json",
+        ):
+            try:
+                data = json.loads(script.string or "")
+            except (TypeError, ValueError):
+                continue
+
+            items = data if isinstance(data, list) else [data]
+
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+
+                offers = item.get("offers")
+
+                if isinstance(offers, list):
+                    offers = offers[0] if offers else None
+
+                if not isinstance(offers, dict):
+                    continue
+
+                price = self._clean_price(str(offers.get("price", "")))
+
+                if price:
+                    return price
+
+        return None
+
+    def _parse_main_price(self, soup: BeautifulSoup) -> Optional[Decimal]:
+        selectors = [
+            "[data-testid='product-price']",
+            ".product-price__current",
+            ".product-price__value",
+            ".price__current",
+            ".price-current",
+        ]
+
+        for selector in selectors:
+            element = soup.select_one(selector)
+
+            if not element:
+                continue
+
+            price = self._clean_price(element.get_text(strip=True))
+
+            if price:
+                return price
+
+        return None
+
+    def parse_currency(self, html: str) -> str:
+        if re.search(r"\bBYN\b|Ҕ|бел\.\s*руб", html, re.IGNORECASE):
+            return "BYN"
+
+        return super().parse_currency(html)

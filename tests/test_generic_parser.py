@@ -1,4 +1,5 @@
 from app.parser import GenericPriceParser
+from decimal import Decimal
 
 
 def test_parses_price_from_json_ld():
@@ -22,7 +23,7 @@ def test_parses_price_from_json_ld():
 
     parser = GenericPriceParser("https://example.com/product")
 
-    assert parser.parse_price(html) == 12.50
+    assert parser.parse_price(html) == Decimal("12.50")
     assert parser.parse_currency(html) == "BYN"
 
 
@@ -38,7 +39,7 @@ def test_parses_price_from_itemprop():
 
     parser = GenericPriceParser("https://example.com/product")
 
-    assert parser.parse_price(html) == 18.90
+    assert parser.parse_price(html) == Decimal("18.90")
     assert parser.parse_currency(html) == "BYN"
 
 
@@ -53,4 +54,4 @@ def test_parses_price_from_css_selector():
 
     parser = GenericPriceParser("https://example.com/product")
 
-    assert parser.parse_price(html) == 7.35
+    assert parser.parse_price(html) == Decimal("7.35")

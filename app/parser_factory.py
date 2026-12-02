@@ -1,5 +1,5 @@
 from typing import Optional, Type
-from app.parser import PriceParser, GenericPriceParser
+from app.parser import PriceParser, GenericPriceParser, TwentyOneVekPriceParser
 
 
 class ParserFactory:
@@ -48,6 +48,8 @@ class ParserFactory:
             return WBPriceParser(url)
         elif 'aliexpress' in domain:
             return AliExpressPriceParser(url)
+        elif "21vek.by" in domain:
+            return TwentyOneVekPriceParser(url)
         # Доделать (Добавь другие...)
 
         # Если нет специального парсера, используем универсальный
