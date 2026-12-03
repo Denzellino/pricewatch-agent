@@ -147,12 +147,12 @@
     <header>
         <h1>📊 Dashboard</h1>
         <button class="refresh-btn" onclick="location.reload()">🔄 Обновить</button>
+
     </header>
 
     <nav style="margin: 20px 0; padding: 10px; background: #f0f0f0; border-radius: 8px;">
         <a href="/dashboard" style="margin-right: 15px; text-decoration: none; color: #667eea;">📊 Дашборд</a>
         <a href="/pricing" style="margin-right: 15px; text-decoration: none; color: #667eea;">💎 Тарифы</a>
-        <button class="btn btn-primary" onclick="openAlerts(${product.id})">🔔 Алерты</button>
         <button onclick="logout()" style="background: none; border: none; cursor: pointer; color: #667eea;">🚪 Выход</button>
     </nav>
 
@@ -303,6 +303,7 @@
                         <td><a href="${product.product_url}" target="_blank">🔗 Ссылка</a></td>
                         <td>
                             <button class="btn btn-primary" onclick="checkProduct(${product.id})">🔄 Проверить</button>
+                            <button class="btn btn-primary" onclick="openAlerts(${product.id})">🔔 Алерты</button>
                             <button class="btn btn-primary" onclick="viewHistory(${product.id})">История</button>
                             <button class="btn btn-danger" onclick="deleteProduct(${product.id})">Удалить</button>
                         </td>
@@ -349,6 +350,11 @@ e.preventDefault();
     // Просмотр истории
     async function viewHistory(product_id) {
         window.location.href = `/history/${product_id}`;
+    }
+
+    // Открытие страницы алертов
+    function openAlerts(product_id) {
+        window.location.href = `/alerts/${product_id}`;
     }
 
     // Удаление товара
@@ -410,10 +416,6 @@ e.preventDefault();
     } finally {
         button.disabled = false;
         button.textContent = originalText;
-    }
-
-    function openAlerts(product_id) {
-        window.location.href = `/alerts/${product_id}`;
     }
 }
 

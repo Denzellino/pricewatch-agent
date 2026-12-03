@@ -209,3 +209,28 @@ async def send_test_alert(
         ) from exc
 
     return {"status": "success"}
+
+@router.delete("/{product_id}/alerts/{alert_id}")
+def delete_alert(
+    product_id: int,
+    alert_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    _get_owned_product(db, product_id, current_user)
+
+    alert = db.query(Alert).filter(
+        Alert.id == alert_id,
+        Alert.product_id == product_id,
+    ).first()
+
+    if not alert:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Alert not found",
+        )
+
+    db.delete(alert)
+    db.commit()
+
+    return {"status": "success", "deleted_alert_id": alert_id}

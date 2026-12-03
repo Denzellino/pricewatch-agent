@@ -57,3 +57,28 @@ async def pricing_page(request: Request):
 async def about_page(request: Request):
     """Страница о проекте"""
     return templates.TemplateResponse("about.html", {"request": request})
+
+@router.get("/alerts/{product_id}", response_class=HTMLResponse)
+async def product_alerts(
+    request: Request,
+    product_id: int,
+    db: Session = Depends(get_db),
+):
+    product = db.query(Product).filter(
+        Product.id == product_id
+    ).first()
+
+    if not product:
+        raise HTTPException(
+            status_code=404,
+            detail="Product not found",
+        )
+
+    return templates.TemplateResponse(
+        "alerts.html",
+        {
+            "request": request,
+            "product": product,
+            "product_id": product_id,
+        },
+    )
