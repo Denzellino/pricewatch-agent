@@ -187,6 +187,10 @@
                     <label>URL товара:</label>
                     <input type="url" id="product-url" placeholder="https://example.com/product/123" required>
                 </div>
+                <div class="form-group">
+                    <label>Целевая цена (необязательно):</label>
+                    <input type="number" id="target-price" min="0.01" step="0.01" placeholder="Например, 200">
+                </div>
                 <button type="submit" class="btn btn-primary">Добавить</button>
             </form>
         </div>
@@ -197,6 +201,7 @@
                 <th>ID</th>
                 <th>Название</th>
                 <th>Текущая цена</th>
+                <th>Цель</th>
                 <th>Валюта</th>
                 <th>URL</th>
                 <th>Действия</th>
@@ -299,9 +304,11 @@
                         <td>${product.id}</td>
                         <td>${product.product_name.substring(0, 50)}${product.product_name.length > 50 ? '...' : ''}</td>
                         <td>${product.current_price ? product.current_price.toFixed(2) : 'N/A'}</td>
+                        <td>${product.target_price ? product.target_price.toFixed(2) : '—'}</td>
                         <td>${product.currency || 'USD'}</td>
                         <td><a href="${product.product_url}" target="_blank">🔗 Ссылка</a></td>
                         <td>
+                            <button class="btn btn-primary" onclick="editTargetPrice(${product.id}, ${product.target_price ?? 'null'})">🎯 Цель</button>
                             <button class="btn btn-primary" onclick="checkProduct(${product.id})">🔄 Проверить</button>
                             <button class="btn btn-primary" onclick="openAlerts(${product.id})">🔔 Алерты</button>
                             <button class="btn btn-primary" onclick="viewHistory(${product.id})">История</button>
@@ -329,7 +336,10 @@ e.preventDefault();
         method: 'POST',
         headers: getAuthHeaders(),
         body: JSON.stringify({
-        product_url: product_url
+        product_url: product_url,
+        target_price: document.getElementById('target-price').value
+            ? Number(document.getElementById('target-price').value)
+            : null,
     })
 });
 
@@ -346,6 +356,47 @@ e.preventDefault();
     alert('❌ Ошибка: ' + error.message);
 }
 });
+    //Редактирование целевой стоимости
+    async function editTargetPrice(product_id, currentTarget) {
+    const input = prompt(
+        'Введите целевую цену (оставь пустым, чтобы удалить цель):',
+        currentTarget ?? ''
+    );
+
+    if (input === null) return;
+
+    const target_price = input.trim() === ''
+        ? null
+        : Number(input);
+
+    if (target_price !== null && (Number.isNaN(target_price) || target_price <= 0)) {
+        alert('Целевая цена должна быть больше нуля');
+        return;
+    }
+
+    const response = await fetch(
+        `${API_BASE}/products/${product_id}/target-price`,
+        {
+            method: 'PATCH',
+            headers: getAuthHeaders(),
+            body: JSON.stringify({ target_price }),
+        }
+    );
+
+    if (response.status === 401) {
+        window.location.href = '/login';
+        return;
+    }
+
+    if (response.ok) {
+        loadProducts();
+        return;
+    }
+
+    const error = await response.json();
+    alert('❌ Ошибка: ' + (error.detail || 'Не удалось сохранить цель'));
+}
+
 
     // Просмотр истории
     async function viewHistory(product_id) {

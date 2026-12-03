@@ -31,6 +31,7 @@ class ProductResponse(BaseModel):
     product_url: str
     current_price: Optional[float]
     currency: Optional[str]
+    target_price: Optional[float] = None
     is_active: bool
     last_checked_at: Optional[datetime] = None
     last_error: Optional[str] = None
@@ -117,6 +118,40 @@ def get_products(
     ).offset(skip).limit(limit).all()
 
     return products
+
+class TargetPriceUpdate(BaseModel):
+    target_price: Optional[float] = None
+
+
+@router.patch("/{product_id}/target-price", response_model=ProductResponse)
+def update_target_price(
+    product_id: int,
+    data: TargetPriceUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    product = db.query(Product).filter(
+        Product.id == product_id,
+        Product.user_id == current_user.id,
+    ).first()
+
+    if not product:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Product not found",
+        )
+
+    if data.target_price is not None and data.target_price <= 0:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Target price must be greater than zero",
+        )
+
+    product.target_price = data.target_price
+    db.commit()
+    db.refresh(product)
+
+    return product
 
 
 class PriceHistoryResponse(BaseModel):

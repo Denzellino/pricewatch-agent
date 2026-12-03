@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>История цен - {{ product.product_name }}</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -101,73 +102,69 @@
     const productId = {{ product_id }};
 
     function getAuthHeaders() {
-const token = localStorage.getItem('token');
+        const token = localStorage.getItem('token');
 
-if (!token) {
-    window.location.href = '/login';
-    return;
-}
+        if (!token) {
+            window.location.href = '/login';
+            return;
+        }
 
-return {
-    'Authorization': `Bearer ${token}`
-};
-}
+        return {
+            'Authorization': `Bearer ${token}`
+        };
+    }
 
     async function loadHistory() {
         try {
             const response = await fetch(`/products/${productId}/history`, {
-headers: getAuthHeaders()
-});
-            if (response.status === 401) {
-window.location.href = '/login';
-return;
-}
-            const history = await response.json();
+                headers: getAuthHeaders()
+            });
 
+            if (response.status === 401) {
+                window.location.href = '/login';
+                return;
+            }
+
+            const history = await response.json();
             const tbody = document.getElementById('history-table');
 
             if (history.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="3" style="text-align: center;">Нет данных</td></tr>';
-            } else {
-                tbody.innerHTML = history.map((item, index) => {
-    const previous = history[index + 1];
-    let changeHtml = '—';
-
-    if (previous && previous.price !== 0) {
-        const change = ((item.price - previous.price) / previous.price) * 100;
-        const className = change > 0 ? 'price-up' : change < 0 ? 'price-down' : '';
-        const sign = change > 0 ? '+' : '';
-
-        changeHtml = `<span class="${className}">${sign}${change.toFixed(2)}%</span>`;
-    }
-
-    return `
-        <tr>
-            <td>${new Date(item.scraped_at).toLocaleString('ru-RU')}</td>
-            <td>${item.price.toFixed(2)}</td>
-            <td>${changeHtml}</td>
-        </tr>
-    `;
-}).join('');
+                tbody.innerHTML = '<tr><td colspan="2" style="text-align: center;">Нет данных</td></tr>';
+                return;
             }
+
+            tbody.innerHTML = history.map(item => `
+                <tr>
+                    <td>${new Date(item.scraped_at).toLocaleString('ru-RU')}</td>
+                    <td>${item.price.toFixed(2)}</td>
+                </tr>
+            `).join('');
+
+            renderChart(history);
         } catch (error) {
             console.error('Error:', error);
         }
     }
 
-    async function renderChart() {
-        const response = await fetch(`/products/${productId}/history`, {
+    async function loadTargetPrice() {
+        const response = await fetch(`/products/${productId}`, {
             headers: getAuthHeaders()
         });
 
         if (response.status === 401) {
             window.location.href = '/login';
-            return;
+            return null;
         }
 
-        const history = await response.json();
+        const product = await response.json();
+        return product.target_price;
+    }
+
+    async function renderChart(history) {
+        const targetPrice = await loadTargetPrice();
 
         const sorted = [...history].reverse();
+
         const labels = sorted.map(item =>
             new Date(item.scraped_at).toLocaleString('ru-RU', {
                 day: '2-digit',
@@ -176,38 +173,55 @@ return;
                 minute: '2-digit',
             })
         );
+
         const prices = sorted.map(item => item.price);
+
+        const datasets = [
+            {
+                label: 'Цена',
+                data: prices,
+                borderColor: '#667eea',
+                backgroundColor: 'rgba(102, 126, 234, 0.15)',
+                fill: true,
+                tension: 0.25,
+                pointRadius: 3,
+            },
+        ];
+
+        if (targetPrice) {
+            datasets.push({
+                label: 'Целевая цена',
+                data: labels.map(() => targetPrice),
+                borderColor: '#27ae60',
+                borderDash: [6, 6],
+                pointRadius: 0,
+                fill: false,
+            });
+        }
 
         new Chart(document.getElementById('price-chart'), {
             type: 'line',
             data: {
                 labels,
-                datasets: [{
-                    label: 'Цена',
-                    data: prices,
-                    borderColor: '#667eea',
-                    backgroundColor: 'rgba(102, 126, 234, 0.15)',
-                    fill: true,
-                    tension: 0.25,
-                    pointRadius: 3,
-                }]
+                datasets,
             },
             options: {
                 responsive: true,
                 plugins: {
-                    legend: { display: false }
+                    legend: {
+                        display: targetPrice !== null,
+                    },
                 },
                 scales: {
                     y: {
-                        beginAtZero: false
-                    }
-                }
-            }
+                        beginAtZero: false,
+                    },
+                },
+            },
         });
     }
 
     loadHistory();
-    renderChart();
 </script>
 </body>
 </html>
