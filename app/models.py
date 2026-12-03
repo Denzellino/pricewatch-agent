@@ -53,6 +53,7 @@ class Alert(Base):
 
     last_sent_at = Column(DateTime(timezone=True), nullable=True)
     last_sent_price = Column(DECIMAL(10, 2), nullable=True)
+    target_reached_at = Column(DateTime(timezone=True), nullable=True)
 
 
 class Subscription(Base):

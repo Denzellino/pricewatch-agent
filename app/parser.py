@@ -46,6 +46,30 @@ async def send_price_alert(chat_id: str, product_name: str, old_price: float, ne
     )
     await bot.shutdown()
 
+async def send_target_reached_alert(
+    chat_id: str,
+    product_name: str,
+    target_price: float,
+    current_price: float,
+    product_url: str,
+):
+    """Отправляет уведомление о достижении целевой цены"""
+
+    message = (
+        f"🎯 **Целевая цена достигнута!**\n\n"
+        f"📦 **Товар:** {product_name[:100]}\n"
+        f"🎯 **Целевая цена:** {target_price:.2f}\n"
+        f"💰 **Текущая цена:** {current_price:.2f}\n\n"
+        f"🔗 [Открыть товар]({product_url})"
+    )
+
+    bot = Bot(token=BOT_TOKEN)
+    await bot.send_message(
+        chat_id=chat_id,
+        text=message,
+        parse_mode="Markdown",
+    )
+    await bot.shutdown()
 
 def check_price_changes(
     db: Session,
@@ -106,6 +130,45 @@ def check_price_changes(
             print(f"❌ Failed to send alert: {exc}")
 
 
+def check_target_price(
+    db: Session,
+    product: Product,
+    new_price: Decimal,
+):
+    """Отправляет уведомление при первом достижении целевой цены"""
+
+    if product.target_price is None:
+        return
+
+    target_price = Decimal(str(product.target_price))
+
+    if new_price > target_price:
+        return
+
+    alerts = db.query(Alert).filter(
+        Alert.product_id == product.id,
+        Alert.is_active.is_(True),
+        Alert.target_reached_at.is_(None),
+    ).all()
+
+    for alert in alerts:
+        try:
+            asyncio.run(
+                send_target_reached_alert(
+                    chat_id=alert.telegram_chat_id,
+                    product_name=product.product_name,
+                    target_price=float(target_price),
+                    current_price=float(new_price),
+                    product_url=product.product_url,
+                )
+            )
+
+            alert.target_reached_at = datetime.now(timezone.utc)
+            db.commit()
+
+        except Exception as exc:
+            print(f"❌ Failed to send target alert: {exc}")
+
 def save_product_data(
     db: Session,
     product_data: Dict[str, Any],
@@ -165,6 +228,11 @@ def save_product_data(
             db=db,
             product=product,
             old_price=old_price,
+            new_price=new_price,
+        )
+        check_target_price(
+            db=db,
+            product=product,
             new_price=new_price,
         )
 
