@@ -9,6 +9,8 @@ class FakeAlert:
         self.telegram_chat_id = chat_id
         self.threshold_percent = Decimal(str(threshold_percent))
         self.is_active = True
+        self.last_sent_at = None
+        self.last_sent_price = None
 
 
 class FakeQuery:

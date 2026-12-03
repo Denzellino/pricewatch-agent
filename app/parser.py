@@ -54,6 +54,7 @@ def check_price_changes(
     new_price,
     threshold: float = 10.0,
 ):
+
     """Проверяет изменение цены и отправляет уведомления"""
 
     if old_price is None or new_price is None:
@@ -80,6 +81,12 @@ def check_price_changes(
         if change_percent < alert_threshold:
             continue
 
+        if (
+                alert.last_sent_price is not None
+                and alert.last_sent_price == new_price
+        ):
+            continue
+
         try:
             asyncio.run(
                 send_price_alert(
@@ -90,9 +97,13 @@ def check_price_changes(
                     product_url=product.product_url,
                 )
             )
-            print(f"✅ Alert sent to {alert.telegram_chat_id}")
-        except Exception as e:
-            print(f"❌ Failed to send alert: {e}")
+
+            alert.last_sent_at = datetime.now(timezone.utc)
+            alert.last_sent_price = new_price
+            db.commit()
+
+        except Exception as exc:
+            print(f"❌ Failed to send alert: {exc}")
 
 
 def save_product_data(

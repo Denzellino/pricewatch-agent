@@ -152,6 +152,7 @@
     <nav style="margin: 20px 0; padding: 10px; background: #f0f0f0; border-radius: 8px;">
         <a href="/dashboard" style="margin-right: 15px; text-decoration: none; color: #667eea;">📊 Дашборд</a>
         <a href="/pricing" style="margin-right: 15px; text-decoration: none; color: #667eea;">💎 Тарифы</a>
+        <button class="btn btn-primary" onclick="openAlerts(${product.id})">🔔 Алерты</button>
         <button onclick="logout()" style="background: none; border: none; cursor: pointer; color: #667eea;">🚪 Выход</button>
     </nav>
 
@@ -409,6 +410,10 @@ e.preventDefault();
     } finally {
         button.disabled = false;
         button.textContent = originalText;
+    }
+
+    function openAlerts(product_id) {
+        window.location.href = `/alerts/${product_id}`;
     }
 }
 
